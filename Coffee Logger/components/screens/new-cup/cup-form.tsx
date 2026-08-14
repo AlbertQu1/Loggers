@@ -277,18 +277,38 @@ export function CupForm() {
             With Milk
           </button>
 
-          {!noCoffee && (
-            <button
-              onClick={() => setCold(!cold)}
-              className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
-                cold
-                  ? 'bg-foreground text-background'
-                  : 'bg-secondary text-foreground border border-border hover:bg-secondary/80'
-              }`}
-            >
-              Cold Coffee
-            </button>
-          )}
+          <button
+            onClick={() => setContainsFlavor(!containsFlavor)}
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
+              containsFlavor
+                ? 'bg-foreground text-background'
+                : 'bg-secondary text-foreground border border-border hover:bg-secondary/80'
+            }`}
+          >
+            Flavor
+          </button>
+
+          <button
+            onClick={() => setCold(!cold)}
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
+              cold
+                ? 'bg-foreground text-background'
+                : 'bg-secondary text-foreground border border-border hover:bg-secondary/80'
+            }`}
+          >
+            Cold
+          </button>
+
+          <button
+            onClick={() => setContainsAlcohol(!containsAlcohol)}
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
+              containsAlcohol
+                ? 'bg-foreground text-background'
+                : 'bg-secondary text-foreground border border-border hover:bg-secondary/80'
+            }`}
+          >
+            Cocktail
+          </button>
 
           {activeBag && !noCoffee && (
             <button
@@ -304,22 +324,10 @@ export function CupForm() {
           )}
 
           <button
-            onClick={() => setContainsAlcohol(!containsAlcohol)}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
-              containsAlcohol
-                ? 'bg-foreground text-background'
-                : 'bg-secondary text-foreground border border-border hover:bg-secondary/80'
-            }`}
-          >
-            Cocktail
-          </button>
-
-          <button
             onClick={() => {
               const next = !noCoffee
               setNoCoffee(next)
               setWithMilk(next ? true : withMilk)
-              if (next) setCold(false)
             }}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
               noCoffee
@@ -328,17 +336,6 @@ export function CupForm() {
             }`}
           >
             No Coffee
-          </button>
-
-          <button
-            onClick={() => setContainsFlavor(!containsFlavor)}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
-              containsFlavor
-                ? 'bg-foreground text-background'
-                : 'bg-secondary text-foreground border border-border hover:bg-secondary/80'
-            }`}
-          >
-            Flavor
           </button>
 
           <button
