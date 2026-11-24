@@ -96,6 +96,10 @@ export interface MaintenanceStatus {
   cupsSinceDescale: number
   needsClean: boolean
   needsDescale: boolean
+  cupsToClean: number | null
+  cupsToDescale: number | null
+  cleanSoon: boolean
+  descaleSoon: boolean
   lastCleanDate: string | null
   lastDescaleDate: string | null
 }
@@ -134,4 +138,53 @@ export interface HistoryFilters {
   coldCoffeeOnly?: boolean
   withMilkOnly?: boolean
   alcoholOnly?: boolean
+}
+
+// KPI snapshot written by coffee-consumption-analytics/source/export_kpis.py.
+// Only the fields the mobile tab uses are typed; the full payload has more
+// (ML, VAN/TIR, ranking...) for the web dashboard.
+export interface KpiMonth {
+  month_period: string
+  total_cups: number
+  active_days: number
+  cups_per_day: number
+  on_vacation: boolean
+  had_visitors: boolean
+}
+
+export interface KpiPayload {
+  generated_at: string
+  resumen: {
+    total_cups: number
+    avg_cost_per_cup: number
+    total_spent: number
+  }
+  bolsa_actual: {
+    coffee_name: string
+    roaster: string
+    opened_date: string
+    weight_grams: number
+    remaining_grams: number
+    cups_so_far: number
+    predicted_total_cups: number | null
+    rate_remaining_days: number | null
+    rate_close_date: string | null
+    season_remaining_days: number | null
+    season_close_date: string | null
+  } | null
+  mensual: KpiMonth[]
+  tendencia: { slope: number | null; trend_direction: 'increasing' | 'decreasing' | 'stable' | null }
+  dinero: {
+    net_savings_total: number
+    monthly_savings: number
+    profit_after_roi: number
+    machine_cost: number
+  }
+}
+
+export interface KpiResponse {
+  generatedAt: string | null
+  payload: KpiPayload | null
+  refreshing: boolean
+  refreshError: string | null
 }

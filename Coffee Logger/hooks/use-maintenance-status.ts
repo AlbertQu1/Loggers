@@ -9,6 +9,10 @@ const DEFAULT_STATUS: MaintenanceStatus = {
   cupsSinceDescale: 0,
   needsClean: false,
   needsDescale: false,
+  cupsToClean: null,
+  cupsToDescale: null,
+  cleanSoon: false,
+  descaleSoon: false,
   lastCleanDate: null,
   lastDescaleDate: null,
 }

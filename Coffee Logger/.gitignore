@@ -14,3 +14,7 @@ node_modules
 .next/
 .DS_Store
 tsconfig.tsbuildinfo
+.next-test/
+# local-only scripts (hardcoded server paths, legacy Sheets sync)
+scripts/
+

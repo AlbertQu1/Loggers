@@ -24,6 +24,10 @@ export function WasteForm() {
   const [needsDescale, setNeedsDescale] = useState(false)
   const [lastCleanDate, setLastCleanDate] = useState<string | null>(null)
   const [lastDescaleDate, setLastDescaleDate] = useState<string | null>(null)
+  const [cupsToClean, setCupsToClean] = useState<number | null>(null)
+  const [cupsToDescale, setCupsToDescale] = useState<number | null>(null)
+  const [cleanSoon, setCleanSoon] = useState(false)
+  const [descaleSoon, setDescaleSoon] = useState(false)
 
   // Waste form state
   const [bags, setBags] = useState<CoffeeBag[]>([])
@@ -86,6 +90,10 @@ export function WasteForm() {
       setNeedsDescale(status.needsDescale)
       setLastCleanDate(status.lastCleanDate)
       setLastDescaleDate(status.lastDescaleDate)
+      setCupsToClean(status.cupsToClean)
+      setCupsToDescale(status.cupsToDescale)
+      setCleanSoon(status.cleanSoon)
+      setDescaleSoon(status.descaleSoon)
     } catch (error) {
       console.error('Failed to load maintenance status:', error)
     }
@@ -260,7 +268,17 @@ export function WasteForm() {
             mode === 'maintenance' ? 'bg-foreground text-background' : 'text-foreground'
           }`}
         >
-          Maintenance
+          <span className="inline-flex items-center gap-1.5">
+            Maintenance
+            {(needsClean || needsDescale || cleanSoon || descaleSoon) && (
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  needsClean || needsDescale ? 'bg-red-500 animate-pulse' : 'bg-amber-500'
+                }`}
+                aria-label={needsClean || needsDescale ? 'Maintenance due' : 'Maintenance soon'}
+              />
+            )}
+          </span>
         </button>
         <button
           onClick={() => setMode('waste')}
@@ -287,6 +305,22 @@ export function WasteForm() {
             ⚠️ Maintenance needed:{' '}
             {[needsClean && 'Clean', needsDescale && 'Descale'].filter(Boolean).join(' · ')}
           </p>
+        </div>
+      )}
+
+      {/* Maintenance Heads-up Banner (fewer than 20 cups left, same as report.py) */}
+      {(cleanSoon || descaleSoon) && (
+        <div className="bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 space-y-1">
+          {cleanSoon && (
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-50">
+              🔧 Cleaning due in {cupsToClean} {cupsToClean === 1 ? 'cup' : 'cups'}
+            </p>
+          )}
+          {descaleSoon && (
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-50">
+              🔧 Descaling due in {cupsToDescale} {cupsToDescale === 1 ? 'cup' : 'cups'}
+            </p>
+          )}
         </div>
       )}
 
