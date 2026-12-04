@@ -171,6 +171,8 @@ export interface KpiPayload {
     rate_close_date: string | null
     season_remaining_days: number | null
     season_close_date: string | null
+    model_remaining_days: number | null
+    model_close_date: string | null
   } | null
   mensual: KpiMonth[]
   tendencia: { slope: number | null; trend_direction: 'increasing' | 'decreasing' | 'stable' | null }

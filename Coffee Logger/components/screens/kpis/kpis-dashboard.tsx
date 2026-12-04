@@ -112,11 +112,11 @@ function CurrentBagCard({ bag }: { bag: NonNullable<KpiPayload['bolsa_actual']> 
           )}
         </div>
         <div className="rounded-xl bg-secondary p-3">
-          <p className="text-xs text-muted-foreground">By season</p>
-          <p className="text-lg font-semibold tabular-nums">{shortDate(bag.season_close_date)}</p>
+          <p className="text-xs text-muted-foreground">By model</p>
+          <p className="text-lg font-semibold tabular-nums">{shortDate(bag.model_close_date)}</p>
           <p className="text-xs text-muted-foreground tabular-nums">
-            {bag.season_remaining_days != null
-              ? `${Math.round(bag.season_remaining_days)} days left`
+            {bag.model_remaining_days != null
+              ? `${Math.round(bag.model_remaining_days)} days left`
               : 'no data yet'}
           </p>
         </div>
@@ -236,6 +236,46 @@ function TrendLine({ trend }: { trend: KpiPayload['tendencia'] }) {
   )
 }
 
+function pctChange(current: number, base?: number) {
+  if (base == null || base === 0) return null
+  return ((current - base) / base) * 100
+}
+
+function MonthComparison({ mensual }: { mensual: KpiMonth[] }) {
+  if (mensual.length === 0) return null
+  const current = mensual[mensual.length - 1]
+  const [y, m] = current.month_period.split('-').map(Number)
+  const prevKey = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+  const lastYearKey = `${y - 1}-${String(m).padStart(2, '0')}`
+  const byPeriod = new Map(mensual.map((x) => [x.month_period, x]))
+  const rows = [
+    { label: 'vs last month', base: byPeriod.get(prevKey) },
+    { label: 'vs same month last year', base: byPeriod.get(lastYearKey) },
+  ]
+  return (
+    <section className="rounded-2xl border p-4 space-y-1 text-sm">
+      <p className="text-muted-foreground tabular-nums">
+        This month: <span className="font-semibold text-foreground">{current.cups_per_day.toFixed(2)}</span> cups/day
+        ({current.active_days} days at home)
+      </p>
+      {rows.map(({ label, base }) => {
+        const pct = pctChange(current.cups_per_day, base?.cups_per_day)
+        return (
+          <p key={label} className="tabular-nums">
+            {label}:{' '}
+            {pct == null ? (
+              <span className="text-muted-foreground">no data</span>
+            ) : (
+              <span className="font-semibold">{`${pct > 0 ? '+' : ''}${pct.toFixed(0)}%`}</span>
+            )}
+            {base && <span className="text-muted-foreground"> ({base.cups_per_day.toFixed(2)})</span>}
+          </p>
+        )
+      })}
+    </section>
+  )
+}
+
 export function KpisDashboard() {
   const [kpis, setKpis] = useState<KpiResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -336,6 +376,7 @@ export function KpisDashboard() {
 
           <MonthlyChart months={lastMonths(payload.mensual, MONTHS_SHOWN)} />
           <TrendLine trend={payload.tendencia} />
+          <MonthComparison mensual={payload.mensual} />
         </>
       )}
     </div>
