@@ -74,7 +74,7 @@ export function CupForm() {
       showToast('Please select a cup size', 'warning')
       return
     }
-    const size = noCoffee ? '8oz' : selectedSize
+    const size = noCoffee ? '8oz' : selectedSize!
 
     setIsLoading(true)
 

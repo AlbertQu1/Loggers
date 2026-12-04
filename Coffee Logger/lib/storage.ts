@@ -13,6 +13,7 @@ export interface CoffeeLoggerDB extends DBSchema {
       lastError?: string
       status: 'pending' | 'in_progress' | 'failed'
     }
+    indexes: { status: string; timestamp: string }
   }
 }
 
