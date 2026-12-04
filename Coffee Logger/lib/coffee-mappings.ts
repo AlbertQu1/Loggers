@@ -174,7 +174,7 @@ export async function getOrCreateAnnualGroundCoffeeBagId(): Promise<number> {
   const { rows } = await pool.query(
     `INSERT INTO coffee_bags
        (coffee_name, roaster, purchase_date, weight_grams, price, is_gift, purchase_location_id, notes, opened_date, closed_date, status)
-     VALUES ($1, '', $2, 0, 0, false, $3, $4, $5, $6, 'CLOSED')
+     VALUES ($1, 'Anual', $2, 0, 0, false, $3, $4, $5, $6, 'CLOSED')
      RETURNING id`,
     [bagName, jan1, locationId, 'Annual virtual bag for ground coffee tracking', jan1, dec31]
   )
