@@ -24,6 +24,10 @@ export function WasteForm() {
   const [needsDescale, setNeedsDescale] = useState(false)
   const [lastCleanDate, setLastCleanDate] = useState<string | null>(null)
   const [lastDescaleDate, setLastDescaleDate] = useState<string | null>(null)
+  const [cupsToClean, setCupsToClean] = useState<number | null>(null)
+  const [cupsToDescale, setCupsToDescale] = useState<number | null>(null)
+  const [cleanSoon, setCleanSoon] = useState(false)
+  const [descaleSoon, setDescaleSoon] = useState(false)
 
   // Waste form state
   const [bags, setBags] = useState<CoffeeBag[]>([])
@@ -55,6 +59,10 @@ export function WasteForm() {
   const [benchmarkName, setBenchmarkName] = useState('')
   const [benchmarkCity, setBenchmarkCity] = useState('CDMX')
   const [benchmarkPrice, setBenchmarkPrice] = useState('')
+  const [benchmarkLat, setBenchmarkLat] = useState<number | null>(null)
+  const [benchmarkLng, setBenchmarkLng] = useState<number | null>(null)
+  const [isLocating, setIsLocating] = useState(false)
+  const [locationError, setLocationError] = useState<string | null>(null)
   const [isSubmittingBenchmark, setIsSubmittingBenchmark] = useState(false)
   const [currentYearAverage, setCurrentYearAverage] = useState<number | null>(null)
   const [benchmarkCityOptions, setBenchmarkCityOptions] = useState<PurchaseLocation[]>([])
@@ -82,6 +90,10 @@ export function WasteForm() {
       setNeedsDescale(status.needsDescale)
       setLastCleanDate(status.lastCleanDate)
       setLastDescaleDate(status.lastDescaleDate)
+      setCupsToClean(status.cupsToClean)
+      setCupsToDescale(status.cupsToDescale)
+      setCleanSoon(status.cleanSoon)
+      setDescaleSoon(status.descaleSoon)
     } catch (error) {
       console.error('Failed to load maintenance status:', error)
     }
@@ -185,6 +197,31 @@ export function WasteForm() {
     }
   }
 
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Este navegador no soporta geolocalización.')
+      return
+    }
+    setIsLocating(true)
+    setLocationError(null)
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setBenchmarkLat(position.coords.latitude)
+        setBenchmarkLng(position.coords.longitude)
+        setIsLocating(false)
+      },
+      (error) => {
+        setLocationError(
+          error.code === error.PERMISSION_DENIED
+            ? 'Permiso de ubicación denegado.'
+            : 'No se pudo obtener la ubicación.'
+        )
+        setIsLocating(false)
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
+  }
+
   const handleSubmitBenchmark = async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -202,12 +239,17 @@ export function WasteForm() {
         cafeteriaName: benchmarkName,
         city: benchmarkCity || 'CDMX',
         price: priceValue,
+        latitude: benchmarkLat ?? undefined,
+        longitude: benchmarkLng ?? undefined,
       })
 
       showToast('Benchmark recorded.', 'success')
 
       setBenchmarkName('')
       setBenchmarkPrice('')
+      setBenchmarkLat(null)
+      setBenchmarkLng(null)
+      setLocationError(null)
       await loadBenchmarkAverage()
     } catch (error) {
       showToast('Unable to connect to the server. Please try again.', 'error')
@@ -226,7 +268,17 @@ export function WasteForm() {
             mode === 'maintenance' ? 'bg-foreground text-background' : 'text-foreground'
           }`}
         >
-          Maintenance
+          <span className="inline-flex items-center gap-1.5">
+            Maintenance
+            {(needsClean || needsDescale || cleanSoon || descaleSoon) && (
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  needsClean || needsDescale ? 'bg-red-500 animate-pulse' : 'bg-amber-500'
+                }`}
+                aria-label={needsClean || needsDescale ? 'Maintenance due' : 'Maintenance soon'}
+              />
+            )}
+          </span>
         </button>
         <button
           onClick={() => setMode('waste')}
@@ -253,6 +305,22 @@ export function WasteForm() {
             ⚠️ Maintenance needed:{' '}
             {[needsClean && 'Clean', needsDescale && 'Descale'].filter(Boolean).join(' · ')}
           </p>
+        </div>
+      )}
+
+      {/* Maintenance Heads-up Banner (fewer than 20 cups left, same as report.py) */}
+      {(cleanSoon || descaleSoon) && (
+        <div className="bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 space-y-1">
+          {cleanSoon && (
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-50">
+              🔧 Cleaning due in {cupsToClean} {cupsToClean === 1 ? 'cup' : 'cups'}
+            </p>
+          )}
+          {descaleSoon && (
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-50">
+              🔧 Descaling due in {cupsToDescale} {cupsToDescale === 1 ? 'cup' : 'cups'}
+            </p>
+          )}
         </div>
       )}
 
@@ -493,6 +561,26 @@ export function WasteForm() {
                 placeholder="Enter price"
                 className="w-full px-4 py-3 rounded-xl border bg-secondary"
               />
+            </div>
+
+            {/* Location */}
+            <div>
+              <label className="block text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+                Location
+              </label>
+              <button
+                type="button"
+                onClick={handleUseLocation}
+                disabled={isLocating}
+                className="w-full px-4 py-3 rounded-xl border bg-secondary text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {isLocating
+                  ? 'Getting location...'
+                  : benchmarkLat !== null
+                    ? `📍 Location captured (${benchmarkLat.toFixed(4)}, ${benchmarkLng!.toFixed(4)})`
+                    : '📍 Use my location'}
+              </button>
+              {locationError && <p className="text-xs text-red-500 mt-2">{locationError}</p>}
             </div>
 
             <Button

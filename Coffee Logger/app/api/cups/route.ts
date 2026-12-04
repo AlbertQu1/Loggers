@@ -1,6 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { spawn } from 'child_process'
 import pool from '@/lib/db'
-import { getCupSizeId, resolveAlcoholTypes, resolveFlavors } from '@/lib/coffee-mappings'
+import {
+  getCupSizeId,
+  resolveAlcoholTypes,
+  resolveFlavors,
+  promoteFrequentOtherFlavors,
+  getOrCreateAnnualGroundCoffeeBagId,
+} from '@/lib/coffee-mappings'
+
+// Refreshes the active bag's cups/duration prediction right after a real cup
+// gets logged, instead of on a timer -- coffee doesn't get made every day, so
+// a fixed schedule would either lag behind or refresh for nothing. Fire-and-
+// forget: never blocks or fails the cup registration itself.
+function triggerBagPrediction() {
+  try {
+    const child = spawn(
+      '/home/albertqu/miniconda3/envs/cafe/bin/python3',
+      ['/home/albertqu/Loggers/Coffee Logger/scripts/predict_active_bag.py'],
+      { detached: true, stdio: 'ignore' }
+    )
+    child.unref()
+  } catch (error) {
+    console.error('[cups:POST] failed to trigger bag prediction', error)
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -8,10 +32,12 @@ export async function POST(request: NextRequest) {
     const {
       size,
       cups_prepared,
+      prepared_timestamp,
       cold,
       withMilk,
       useGroundCoffee,
       activeBagId,
+      noCoffee,
       contains_alcohol,
       alcohol_types,
       contains_flavor,
@@ -24,6 +50,25 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    // Every cup must be attributable to a bag, except the legitimate
+    // no-coffee case (noCoffee=true), where bag_id must stay null. If
+    // activeBagId is missing for any other reason -- the frontend's ground-
+    // coffee fallback should have supplied it, but can't be trusted blindly
+    // if its own lookup raced or failed -- resolve the current year's
+    // "Molido <year>" bag here instead of silently storing an orphaned row.
+    let resolvedBagId = activeBagId || null
+    if (!resolvedBagId && !noCoffee) {
+      resolvedBagId = await getOrCreateAnnualGroundCoffeeBagId()
+    }
+
+    // Tap-time timestamp from the client (survives offline-queue retries).
+    // Anything missing, unparseable or in the future falls back to now().
+    const parsedTs = prepared_timestamp ? new Date(prepared_timestamp) : null
+    const preparedTs =
+      parsedTs && !isNaN(parsedTs.getTime()) && parsedTs.getTime() <= Date.now() + 5 * 60 * 1000
+        ? parsedTs.toISOString()
+        : null
 
     const cupSizeId = await getCupSizeId(size)
 
@@ -44,11 +89,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { rows } = await pool.query(
-      `INSERT INTO coffee_preparations (bag_id, cup_size_id, cups_prepared, with_milk, cold_coffee, alcohol_type_ids, other_alcohol, flavor_ids, other_flavor)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO coffee_preparations (bag_id, cup_size_id, cups_prepared, with_milk, cold_coffee, alcohol_type_ids, other_alcohol, flavor_ids, other_flavor, prepared_timestamp)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamptz, now()))
        RETURNING *`,
       [
-        activeBagId || null,
+        resolvedBagId,
         cupSizeId,
         cups_prepared || 1,
         !!withMilk,
@@ -57,8 +102,17 @@ export async function POST(request: NextRequest) {
         otherAlcohol,
         flavorIds.length ? flavorIds : null,
         otherFlavor,
+        preparedTs,
       ]
     )
+
+    if (otherFlavor) {
+      await promoteFrequentOtherFlavors()
+    }
+
+    if (resolvedBagId) {
+      triggerBagPrediction()
+    }
 
     const row = rows[0]
     return NextResponse.json({

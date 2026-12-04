@@ -21,7 +21,7 @@ export async function PATCH(
 
     const { rows } = await pool.query(
       `UPDATE coffee_bags
-       SET status = 'ACTIVE', opened_date = CURRENT_DATE
+       SET status = 'ACTIVE', opened_date = CURRENT_DATE, opened_at = now()
        WHERE id = $1 AND status = 'PENDING'
        RETURNING *`,
       [id]

@@ -88,6 +88,36 @@ export async function resolveFlavors(
   }
 }
 
+// Free-text flavors typed into "other" enough times are probably a real
+// flavor someone forgot to add to the catalog, not a one-off typo. Promote
+// them automatically instead of requiring a manual catalog edit.
+const OTHER_FLAVOR_PROMOTION_THRESHOLD = 5
+
+export async function promoteFrequentOtherFlavors(): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT (array_agg(name))[1] AS name
+     FROM (
+       SELECT trim(elem) AS name, lower(trim(elem)) AS name_lower
+       FROM coffee_preparations, unnest(string_to_array(other_flavor, ',')) AS elem
+       WHERE other_flavor IS NOT NULL AND trim(elem) <> ''
+     ) unmatched
+     GROUP BY name_lower
+     HAVING count(*) >= $1`,
+    [OTHER_FLAVOR_PROMOTION_THRESHOLD]
+  )
+
+  if (rows.length === 0) return
+
+  await pool.query(
+    `INSERT INTO flavors (name)
+     SELECT unnest($1::text[])
+     ON CONFLICT (name) DO NOTHING`,
+    [rows.map((r) => r.name)]
+  )
+
+  flavorsCache = null
+}
+
 // pg parses DATE columns as a local-midnight JS Date, so build the ISO date
 // string from local getters instead of toISOString() to avoid a day shift.
 export function dateToISODate(d: Date | null): string | null {
@@ -116,6 +146,39 @@ export function toBag(row: any) {
     createdAt: row.created_at.toISOString(),
     updatedAt: row.created_at.toISOString(),
   }
+}
+
+// Server-side fallback for the annual "Molido <year>" ground-coffee bag.
+// The frontend already tries to resolve this and send it as activeBagId
+// (see cup-form.tsx's isUsingGroundCoffee logic), but if that ever fails to
+// load in time, the backend must not silently accept a cup with no bag_id
+// at all -- every cup has to be attributable to some bag. Shares the same
+// get-or-create logic as app/api/ground-coffee/route.ts.
+export async function getOrCreateAnnualGroundCoffeeBagId(): Promise<number> {
+  const year = new Date().getFullYear()
+  const bagName = `Molido ${year}`
+
+  const existing = await pool.query(
+    `SELECT cb.id
+     FROM coffee_bags cb
+     JOIN purchase_locations pl ON pl.id = cb.purchase_location_id
+     WHERE cb.coffee_name = $1 AND pl.name = 'Anual'`,
+    [bagName]
+  )
+  if (existing.rows.length > 0) return existing.rows[0].id
+
+  const locationId = await getOrCreatePurchaseLocationId('Anual')
+  const jan1 = `${year}-01-01`
+  const dec31 = `${year}-12-31`
+
+  const { rows } = await pool.query(
+    `INSERT INTO coffee_bags
+       (coffee_name, roaster, purchase_date, weight_grams, price, is_gift, purchase_location_id, notes, opened_date, closed_date, status)
+     VALUES ($1, '', $2, 0, 0, false, $3, $4, $5, $6, 'CLOSED')
+     RETURNING id`,
+    [bagName, jan1, locationId, 'Annual virtual bag for ground coffee tracking', jan1, dec31]
+  )
+  return rows[0].id
 }
 
 export async function getOrCreatePurchaseLocationId(name: string): Promise<number> {

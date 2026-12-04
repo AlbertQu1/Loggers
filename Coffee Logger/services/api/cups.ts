@@ -21,10 +21,12 @@ async function fetchWithTimeout(url: string, options?: RequestInit): Promise<Res
 export interface CreateCupPayload {
   size: CupSize
   cups_prepared: number
+  prepared_timestamp?: string
   cold: boolean
   withMilk: boolean
   useGroundCoffee: boolean
   activeBagId?: string
+  noCoffee: boolean
   contains_alcohol: boolean
   alcohol_types?: string[]
   contains_flavor: boolean

@@ -3,8 +3,21 @@
 import { useEffect, useState } from 'react'
 import { BookX, ChevronDown, ChevronRight, Loader2, Users } from 'lucide-react'
 import { getJuegosFaltantes, JuegoFaltante } from '@/services/api/reglamentos'
-import { getCompaneros, Companero } from '@/services/api/bgstats'
+import {
+  getCompaneros, Companero, ModoCompaneros,
+  getResumen, Resumen,
+  getCuandoJuegas, CuandoJuegas,
+  getClima, Clima,
+  getTopLugares, TopLugar,
+} from '@/services/api/bgstats'
 import { showToast } from '@/components/common/toast-notifications'
+import { ResumenCards } from './resumen-cards'
+import { TopJuegosCard } from './top-juegos-card'
+import { CuandoJuegasCard } from './cuando-juegas-card'
+import { ClimaCard } from './clima-card'
+import { TopLugaresCard } from './top-lugares-card'
+import { ColeccionCard } from './coleccion-card'
+import { BibliotecaCard } from './biblioteca-card'
 
 function formatFecha(fecha: string | null) {
   if (!fecha) return 'sin partidas'
@@ -53,9 +66,39 @@ function ListaCompaneros({ items }: { items: Companero[] }) {
   )
 }
 
+const MODOS: { valor: ModoCompaneros; label: string }[] = [
+  { valor: 'jugadores', label: 'Jugadores' },
+  { valor: 'todos', label: 'Todos' },
+]
+
+function ToggleModo({ modo, onChange }: { modo: ModoCompaneros; onChange: (m: ModoCompaneros) => void }) {
+  return (
+    <div className="flex rounded-lg border p-0.5 mb-3 w-fit">
+      {MODOS.map((m) => (
+        <button
+          key={m.valor}
+          type="button"
+          onClick={() => onChange(m.valor)}
+          className={`px-3 py-1 text-xs rounded-md transition-colors ${
+            modo === m.valor ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function BgStatsScreen() {
+  const [resumen, setResumen] = useState<Resumen | null>(null)
+  const [cuandoJuegas, setCuandoJuegas] = useState<CuandoJuegas | null>(null)
+  const [clima, setClima] = useState<Clima | null>(null)
+  const [topLugares, setTopLugares] = useState<TopLugar[] | null>(null)
+
   const [companeros, setCompaneros] = useState<Companero[] | null>(null)
   const [cargandoCompaneros, setCargandoCompaneros] = useState(true)
+  const [modoCompaneros, setModoCompaneros] = useState<ModoCompaneros>('jugadores')
 
   const [faltantes, setFaltantes] = useState<JuegoFaltante[] | null>(null)
   const [cargandoFaltantes, setCargandoFaltantes] = useState(true)
@@ -63,16 +106,27 @@ export function BgStatsScreen() {
   const [mostrarOtros, setMostrarOtros] = useState(false)
 
   useEffect(() => {
-    getCompaneros()
-      .then(setCompaneros)
-      .catch((err) => showToast(err instanceof Error ? err.message : 'No se pudo cargar companeros', 'error'))
-      .finally(() => setCargandoCompaneros(false))
+    const manejarError = (mensaje: string) => (err: unknown) =>
+      showToast(err instanceof Error ? err.message : mensaje, 'error')
+
+    getResumen().then(setResumen).catch(manejarError('No se pudo cargar el resumen'))
+    getCuandoJuegas().then(setCuandoJuegas).catch(manejarError('No se pudo cargar la tendencia'))
+    getClima().then(setClima).catch(manejarError('No se pudo cargar el clima'))
+    getTopLugares(50).then(setTopLugares).catch(manejarError('No se pudo cargar el top de lugares'))
 
     getJuegosFaltantes()
       .then(setFaltantes)
-      .catch((err) => showToast(err instanceof Error ? err.message : 'No se pudo cargar la lista', 'error'))
+      .catch(manejarError('No se pudo cargar la lista'))
       .finally(() => setCargandoFaltantes(false))
   }, [])
+
+  useEffect(() => {
+    setCargandoCompaneros(true)
+    getCompaneros(modoCompaneros)
+      .then(setCompaneros)
+      .catch((err) => showToast(err instanceof Error ? err.message : 'No se pudo cargar companeros', 'error'))
+      .finally(() => setCargandoCompaneros(false))
+  }, [modoCompaneros])
 
   const propios = faltantes?.filter((j) => j.es_propio) || []
   const otros = faltantes?.filter((j) => !j.es_propio) || []
@@ -80,14 +134,26 @@ export function BgStatsScreen() {
 
   return (
     <div className="px-4 py-4 max-w-lg mx-auto flex flex-col gap-5">
+      {resumen && <ResumenCards resumen={resumen} />}
+      <TopJuegosCard />
+      {cuandoJuegas && <CuandoJuegasCard datos={cuandoJuegas} />}
+      {clima && <ClimaCard clima={clima} />}
+      {topLugares && topLugares.length > 0 && <TopLugaresCard items={topLugares} />}
+      <ColeccionCard />
+      <BibliotecaCard />
+
       <div className="rounded-lg border bg-card p-3">
         <div className="flex items-center gap-2 mb-1">
           <Users className="w-4 h-4 text-muted-foreground" />
           <p className="text-sm font-medium">Compañeros de juego</p>
         </div>
         <p className="text-xs text-muted-foreground mb-3">
-          Con quién juegas más, ordenado por número de partidas.
+          {modoCompaneros === 'jugadores'
+            ? 'Con quién juegas más, ordenado por número de partidas.'
+            : 'Todo, incluyendo el cajón genérico de jugadores anónimos y bots.'}
         </p>
+
+        <ToggleModo modo={modoCompaneros} onChange={setModoCompaneros} />
 
         {cargandoCompaneros && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">

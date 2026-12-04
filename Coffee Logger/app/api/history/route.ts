@@ -4,8 +4,11 @@ import { dateToISODate } from '@/lib/coffee-mappings'
 
 // DATE columns have no time component; anchor them to UTC midnight so the
 // timestamp doesn't drift a day depending on the server's local timezone.
+// Entries that only have a DATE (waste, bags opened/finished before 0013) are
+// placed at noon Mexico City time. Using midnight UTC put them at 6 pm of the
+// PREVIOUS day in CDMX, before that day's cups.
 function dateToUTCTimestamp(d: Date): string {
-  return `${dateToISODate(d)}T00:00:00.000Z`
+  return new Date(`${dateToISODate(d)}T12:00:00-06:00`).toISOString()
 }
 
 export async function GET(request: NextRequest) {
@@ -48,7 +51,8 @@ export async function GET(request: NextRequest) {
 
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
       const { rows } = await pool.query(
-        `SELECT cp.*, cs.name as size_name, cb.coffee_name as bag_name, pl.name as location_name
+        `SELECT cp.*, cs.name as size_name, cb.coffee_name as bag_name, pl.name as location_name,
+                ARRAY(SELECT name FROM flavors WHERE id = ANY(cp.flavor_ids)) as flavor_names
          FROM coffee_preparations cp
          JOIN cup_sizes cs ON cs.id = cp.cup_size_id
          LEFT JOIN coffee_bags cb ON cb.id = cp.bag_id
@@ -68,8 +72,11 @@ export async function GET(request: NextRequest) {
             cups_prepared: row.cups_prepared,
             cold: row.cold_coffee,
             withMilk: row.with_milk,
+            noCoffee: row.bag_id === null,
             contains_alcohol: !!(row.alcohol_type_ids?.length || row.other_alcohol),
             contains_flavor: !!(row.flavor_ids?.length || row.other_flavor),
+            flavorNames: row.flavor_names || [],
+            otherFlavor: row.other_flavor || undefined,
             bagName: row.bag_name,
           },
         })
@@ -128,7 +135,7 @@ export async function GET(request: NextRequest) {
         }
         const where = `WHERE ${conditions.join(' AND ')}`
         const { rows } = await pool.query(
-          `SELECT cb.id, cb.coffee_name, cb.opened_date, cb.closed_date
+          `SELECT cb.id, cb.coffee_name, cb.opened_date, cb.closed_date, cb.opened_at, cb.closed_at
            FROM coffee_bags cb
            JOIN purchase_locations pl ON pl.id = cb.purchase_location_id
            ${where}`,
@@ -140,7 +147,7 @@ export async function GET(request: NextRequest) {
             entries.push({
               id: `bag-opened-${row.id}`,
               type: 'bag_opened',
-              timestamp: dateToUTCTimestamp(row.opened_date),
+              timestamp: row.opened_at ? row.opened_at.toISOString() : dateToUTCTimestamp(row.opened_date),
               data: { bagName: row.coffee_name },
             })
           }
@@ -148,7 +155,7 @@ export async function GET(request: NextRequest) {
             entries.push({
               id: `bag-finished-${row.id}`,
               type: 'bag_finished',
-              timestamp: dateToUTCTimestamp(row.closed_date),
+              timestamp: row.closed_at ? row.closed_at.toISOString() : dateToUTCTimestamp(row.closed_date),
               data: { bagName: row.coffee_name },
             })
           }

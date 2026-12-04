@@ -4,6 +4,9 @@ import { dateToISODate } from '@/lib/coffee-mappings'
 
 const CLEAN_THRESHOLD = 200
 const DESCALE_THRESHOLD = 600
+// Same heads-up window as print_maintenance() in report.py: warn when fewer
+// than 20 cups remain before the next clean/descale.
+const SOON_WINDOW = 20
 
 // Same logic as calcular_tazas_desde_mant() in coffee_WIP.py: find the most
 // recent maintenance event of a type, then sum every cup made since that
@@ -33,13 +36,23 @@ export async function GET() {
     const clean = await cupsSince('CLEAN')
     const descale = await cupsSince('DESCALE')
 
+    const needsClean = clean.lastDate !== null && clean.cups >= CLEAN_THRESHOLD
+    const needsDescale = descale.lastDate !== null && descale.cups >= DESCALE_THRESHOLD
+    const cupsToClean = clean.lastDate !== null ? Math.max(0, CLEAN_THRESHOLD - clean.cups) : null
+    const cupsToDescale =
+      descale.lastDate !== null ? Math.max(0, DESCALE_THRESHOLD - descale.cups) : null
+
     return NextResponse.json({
       success: true,
       data: {
         cupsSinceClean: clean.cups,
         cupsSinceDescale: descale.cups,
-        needsClean: clean.lastDate !== null && clean.cups >= CLEAN_THRESHOLD,
-        needsDescale: descale.lastDate !== null && descale.cups >= DESCALE_THRESHOLD,
+        needsClean,
+        needsDescale,
+        cupsToClean,
+        cupsToDescale,
+        cleanSoon: !needsClean && cupsToClean !== null && cupsToClean < SOON_WINDOW,
+        descaleSoon: !needsDescale && cupsToDescale !== null && cupsToDescale < SOON_WINDOW,
         lastCleanDate: clean.lastDate,
         lastDescaleDate: descale.lastDate,
       },
